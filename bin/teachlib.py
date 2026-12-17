@@ -78,6 +78,8 @@ def load_learner():
     p.setdefault("interests", [])
     p.setdefault("concepts", {})   # name -> {pass, fail, last_seen, hints_needed}
     p.setdefault("onboarded", False)
+    for c in p["concepts"].values():
+        norm_concept(c)
     return p
 
 
@@ -100,8 +102,74 @@ def days_since(iso):
 
 
 def concept_priority(c):
-    """Higher = more worth practising: weak, needed hints, or stale."""
-    return (c["fail"] - c["pass"]) * 2 + c["hints_needed"] + min(days_since(c.get("last_seen")), 30) / 10
+    """Higher = more worth practising: weak, needed hints, low level, or stale."""
+    return ((c["fail"] - c["pass"]) * 2 + c["hints_needed"] + min(days_since(c.get("last_seen")), 30) / 10
+            + max(0, 3 - c.get("level", 0)) * 0.5)
+
+
+# ---- mastery levels (modelled on a 0-5 scale; earned, never granted)
+LEVELS = {0: "unseen", 1: "heard of it", 2: "can follow along", 3: "can do with help",
+          4: "can do independently", 5: "can teach it and handle edge cases"}
+REVIEW_DAYS = {1: 1, 2: 3, 3: 7, 4: 14, 5: 30}   # days before a concept is due for an unannounced re-check
+
+
+def new_concept():
+    return {"pass": 0, "fail": 0, "last_seen": None, "hints_needed": 0, "level": 0, "run": []}
+
+
+def norm_concept(c):
+    """Fill in level fields. Old pass/fail-only records become a level capped at 3 (never 'independent' unearned)."""
+    for k, v in (("pass", 0), ("fail", 0), ("last_seen", None), ("hints_needed", 0)):
+        c.setdefault(k, v)
+    c.setdefault("run", [])
+    if "level" not in c:
+        seen = c["pass"] + c["fail"] + c["hints_needed"] > 0
+        c["level"] = min(3, max(1, 1 + c["pass"] - c["fail"])) if seen else 0
+    return c
+
+
+def apply_check(c, ok, d, unprompted=False, edge=False, review=False):
+    """Record one check. A level L is earned by 2 passing checks at difficulty >= L (since the last miss),
+    at least one unprompted (cold recall, no hint/options); level 5 also needs an edge-case pass.
+    Returns a one-line description of what changed."""
+    norm_concept(c)
+    c["pass" if ok else "fail"] += 1
+    c["last_seen"] = now()
+    old = c["level"]
+    if not ok:
+        c["run"] = []
+        if review and old > 0:
+            c["level"] = old - 1
+            return f"level {old} -> {c['level']} (failed review: re-teach it, then retest from a different angle)"
+        return f"level stays {old}; progress toward the next level reset"
+    c["run"].append({"d": d, "unp": bool(unprompted or review), "edge": bool(edge)})
+    new = old
+    for L in range(5, old, -1):
+        sel = [x for x in c["run"] if x["d"] >= L]
+        if len(sel) >= 2 and any(x["unp"] for x in sel) and (L < 5 or any(x["edge"] for x in sel)):
+            new = L; break
+    if new > old:
+        c["level"], c["run"] = new, []
+        return f"level {old} -> {new} EARNED ({LEVELS[new]})"
+    nxt = old + 1
+    if nxt > 5:
+        return "already level 5"
+    sel = [x for x in c["run"] if x["d"] >= nxt]
+    need = []
+    if len(sel) < 2: need.append(f"{2 - len(sel)} more pass(es) at difficulty >= {nxt}")
+    elif not any(x["unp"] for x in sel): need.append("one UNPROMPTED pass (cold: no hint, no options)")
+    if nxt == 5 and not any(x["edge"] for x in sel): need.append("an edge-case pass (--edge)")
+    return f"level {old} ({LEVELS[old]}); for level {nxt} still needs: " + ", ".join(need or ["nothing"])
+
+
+def due_reviews(p, n=2):
+    """Concepts whose spaced-review interval has elapsed (level >= 1), most overdue first."""
+    due = []
+    for name, c in p["concepts"].items():
+        if c["level"] >= 1:
+            r = days_since(c.get("last_seen")) / REVIEW_DAYS[c["level"]]
+            if r >= 1: due.append((r, name))
+    return [nm for _, nm in sorted(due, reverse=True)[:n]]
 
 
 def log_event(kind, **data):

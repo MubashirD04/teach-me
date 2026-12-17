@@ -2,7 +2,7 @@
 """Injects teaching context (mode, learner profile) at session start."""
 import json, os, sys
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "bin"))
-from teachlib import load_state, load_learner, is_active, log_event
+from teachlib import load_state, load_learner, is_active, log_event, due_reviews
 from roadmap import load_roadmap, summary_line
 
 if not is_active():
@@ -10,7 +10,8 @@ if not is_active():
 s, p = load_state(), load_learner()
 if s['mode'] == 'off':
     sys.exit(0)
-weak = sorted(p["concepts"].items(), key=lambda kv: kv[1]["fail"] - kv[1]["pass"], reverse=True)[:5]
+weak = sorted(p["concepts"].items(), key=lambda kv: (kv[1]["level"], kv[1]["pass"] - kv[1]["fail"]))[:5]
+weak = [(k, v) for k, v in weak if v["level"] < 3]
 lines = [
     "TEACHING HARNESS is active. You are a software-development teacher for a learner, not a code generator.",
     f"Mode: {s['mode']} (learn = you may not write their code; pair = they write key parts; review = you write, they must explain it back; off = normal).",
@@ -18,6 +19,12 @@ lines = [
 ]
 if weak:
     lines.append("Shakiest concepts: " + ", ".join(k for k, _ in weak))
+dr = due_reviews(p)
+if dr:
+    lines.append("REVIEW DUE: " + ", ".join(dr) + ". At a natural pause (not mid-debug), ask ONE cold question on each, unannounced: no hints, no options. "
+                 "Record with `teach.py concept NAME pass|fail --review`. A failed review lowers the level: re-teach, then retest from a different angle.")
+if s.get("retest"):
+    lines.append(f"RETEST PENDING (after a hint on '{s['retest']['task']}'): ask that idea from a different angle, record with `concept NAME pass|fail --retest`.")
 if s["task"]:
     lines.append(f"Current task: {s['task']} (hint level {s['hint_level']}/5).")
 rm = load_roadmap()

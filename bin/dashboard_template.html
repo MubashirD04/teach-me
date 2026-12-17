@@ -50,7 +50,7 @@ function el(t,c,x){var e=document.createElement(t);if(c)e.className=c;if(x!=null
 function add(p){for(var i=1;i<arguments.length;i++)if(arguments[i])p.appendChild(arguments[i]);return p}
 var TABS=['Roadmap','Concepts','Activity','Harness'];
 function tab(){return decodeURIComponent((location.hash||'#Roadmap').slice(1))}
-function mastery(c){var n=c.pass+c.fail;return n==0?'y':(c.fail>=c.pass?'r':(c.pass>=2&&c.fail==0?'g':'y'))}
+function mastery(c){var l=c.level||0;return l>=3?'g':(c.fail>c.pass&&l<2?'r':'y')}
 function chip(name,m){return el('span','chip '+m,name)}
 function nm(c){return String(c).split('|')[0].trim()}
 function roadmap(m){
@@ -69,10 +69,10 @@ function roadmap(m){
  if((r.parked||[]).length){m.appendChild(el('h2',null,'Parked ideas'));var u=el('ul');r.parked.forEach(function(p){u.appendChild(el('li',null,typeof p=='string'?p:(p.idea||JSON.stringify(p))))});m.appendChild(u)}}
 function concepts(m){
  if(!D.concepts.length){m.appendChild(el('p','mut','No concept evidence recorded yet.'));return}
- var t=el('table'),h=el('tr');['Concept','Pass','Fail','Hints','Days since','Priority'].forEach(function(x){h.appendChild(el('th',null,x))});t.appendChild(h);
+ var t=el('table'),h=el('tr');['Concept','Level','Pass','Fail','Hints','Days since','Priority'].forEach(function(x){h.appendChild(el('th',null,x))});t.appendChild(h);
  D.concepts.forEach(function(c){var r=el('tr');var td=el('td');td.appendChild(chip(c.name,mastery(c)));r.appendChild(td);
-  [c.pass,c.fail,c.hints_needed,c.days_since,c.priority].forEach(function(v){r.appendChild(el('td',null,v))});t.appendChild(r)});
- m.appendChild(add(el('div','card'),t));m.appendChild(el('p','mut','Priority = weak, hint-heavy or stale concepts first. Red = failing more than passing.'))}
+  [(c.level||0)+'/5',c.pass,c.fail,c.hints_needed,c.days_since,c.priority].forEach(function(v){r.appendChild(el('td',null,v))});t.appendChild(r)});
+ m.appendChild(add(el('div','card'),t));m.appendChild(el('p','mut','Level 0-5 is earned (2 passes, one cold). Solid = level 3+, hatched = failing and below level 2. Priority = weak, hint-heavy or stale first.'))}
 function activity(m){
  m.appendChild(el('h2',null,'Quiz history'));var q=D.quiz.history;
  if(!q.length)m.appendChild(el('p','mut','No quizzes yet.'));else{var t=el('table');q.slice().reverse().forEach(function(x){var r=el('tr');[x.at||'',x.topic||'',(x.results||[]).map(function(r){return typeof r=='string'?r:JSON.stringify(r)}).join(', ')].forEach(function(v){r.appendChild(el('td',null,v))});t.appendChild(r)});m.appendChild(add(el('div','card'),t))}

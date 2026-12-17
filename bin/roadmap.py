@@ -52,6 +52,9 @@ def render_md(r):
         if m["status"] == "skipped":
             t = m.get("tested_out", {})
             out += [f"*Tested out{' (forced)' if t.get('forced') else ''}: showed {t.get('demonstrated') or 'n/a'}.*", ""]
+    if r.get("capstone"):
+        c = r["capstone"]
+        out += ["## Final assessment", "", f"Status: {c['status']}" + (f". Revisit: {', '.join(c['weak'])}" if c.get("weak") else ""), ""]
     if r.get("parked"):
         out += ["## Parked ideas (for later)", ""] + [f"- {p['idea']}" for p in r["parked"]] + [""]
     return "\n".join(out)
@@ -163,6 +166,51 @@ def _status(r):
         print(f"\nPARKED IDEAS ({len(r['parked'])}): " + "; ".join(p["idea"] for p in r["parked"]))
 
 
+def _capstone(r, rest):
+    """Final assessment: one question per milestone plus one integrative problem."""
+    if not r["milestones"]:
+        print("no milestones yet"); return 1
+    act = rest[0] if rest else "status"
+    s = load_state()
+    if act == "start":
+        open_ = [m for m in r["milestones"] if m["status"] not in ("done", "skipped")]
+        if open_ and "--force" not in rest:
+            print(f"NOT YET: milestones still open: {', '.join(str(m['id']) for m in open_)}. Finish or skip them first (--force only if the learner insists)."); return 1
+        s["quiz"] = {"topic": f"Capstone: {r['goal']}", "format": "open-ended", "difficulty": 3, "floor": 3, "testout": True,
+                     "asked": 0, "streak": 0, "results": [], "started": now(), "capstone": True}
+        save_state(s)
+        print(f"CAPSTONE started for '{r['goal']}'. Ask ONE question at a time, no hints, cold and open-ended, from different angles:")
+        for m in r["milestones"]:
+            print(f"  M{m['id']} {m['title']}: one question on {', '.join(cname(c) for c in m['concepts'])}")
+        print("  PLUS one integrative problem that needs ideas from several milestones together.")
+        print("Record each with `quiz answer pass|fail|partial CONCEPT --unprompted` (use the exact milestone concept name; use `integrative` for the combined problem). "
+              "When done run `roadmap capstone finish`.")
+    elif act == "finish":
+        q = s.get("quiz")
+        if not q or not q.get("capstone"):
+            print("no capstone in progress; run `roadmap capstone start`"); return 1
+        res = q["results"]
+        weak, missing = [], []
+        for m in r["milestones"]:
+            names = {cname(c) for c in m["concepts"]}
+            rs = [x for x in res if x["concept"] in names]
+            if not rs: missing.append(f"M{m['id']} {m['title']}")
+            elif any(x["result"] != "pass" for x in rs): weak.append(f"M{m['id']} {m['title']}")
+        integ = [x for x in res if x["concept"].lower() == "integrative"]
+        if not integ: missing.append("the integrative problem")
+        elif any(x["result"] != "pass" for x in integ): weak.append("the integrative problem")
+        if missing:
+            print("NOT YET: still unasked: " + "; ".join(missing)); return 1
+        r["capstone"] = {"status": "passed" if not weak else "needs work", "at": now(), "weak": weak}
+        s["quiz_history"].append({"topic": q["topic"], "at": now(), "results": res}); s["quiz"] = None
+        save_state(s); save_roadmap(r)
+        print("CAPSTONE PASSED. The goal is met: celebrate it, then suggest a next project." if not weak else
+              "CAPSTONE needs work on: " + "; ".join(weak) + ". Re-teach those, then `roadmap capstone start` again.")
+    else:
+        c = r.get("capstone")
+        print(f"capstone: {c['status']}" if c else "capstone: not taken (run `roadmap capstone start` once every milestone is done or skipped)")
+
+
 def cmd_roadmap(a):
     sub, rest = (a[0], a[1:]) if a else ("status", [])
     r = load_roadmap()
@@ -217,17 +265,18 @@ def cmd_roadmap(a):
                 ap = _Parser(prog="roadmap skip", add_help=False)
                 ap.add_argument("--demonstrated", default=""); ap.add_argument("--force", action="store_true")
                 a2 = ap.parse_args(rest)
-                st = load_state()
-                results = list((st.get("quiz") or {}).get("results", [])) + [x for h in st["quiz_history"] for x in h["results"]]
+                pr = load_learner()
                 names = [cname(c) for c in m["concepts"]]
-                ok = {nm for nm in names if any(x["concept"] == nm and x["result"] == "pass" and x["difficulty"] >= 3 for x in results)}
+                lv = lambda nm: (pr["concepts"].get(nm) or {}).get("level", 0)
+                ok = {nm for nm in names if lv(nm) >= 3}
                 gaps = [nm for nm in names if nm not in ok]
                 demo = a2.demonstrated.strip()
                 if (gaps or not demo) and not a2.force:
                     msg = []
                     if gaps:
-                        msg.append(f"no first-attempt pass at difficulty >= 3 yet for: {', '.join(gaps)} "
-                                   f"(passed: {', '.join(sorted(ok)) or 'none'}). Run `quiz start \"M{n} test-out\" --testout` and ask one question per gap concept, no hints.")
+                        msg.append(f"not yet at level 3 (can do with help) for: {', '.join(f'{g} (level {lv(g)})' for g in gaps)}. "
+                                   f"Run `quiz start \"M{n} test-out\" --testout` and ask TWO questions per gap concept from different angles, no hints, "
+                                   "at least one cold; record with `quiz answer pass|fail CONCEPT --unprompted`.")
                     if not demo:
                         msg.append("--demonstrated \"<what the learner showed>\" is required: have them run or explain their own work against the milestone's done-when.")
                     print("NOT YET: " + " ".join(msg) + " (--force only if the learner insists.)"); return 1
@@ -236,23 +285,25 @@ def cmd_roadmap(a):
                 save_roadmap(r)
                 nxt = next((x for x in r["milestones"] if x["status"] == "todo"), None)
                 print(f"milestone {n} tested out ({n_done(r)}/{len(r['milestones'])} done)." +
-                      (f" Next: {nxt['id']}. {nxt['title']} - `roadmap start {nxt['id']}` when the learner is ready." if nxt else " The roadmap is complete!"))
+                      (f" Next: {nxt['id']}. {nxt['title']} - `roadmap start {nxt['id']}` when the learner is ready." if nxt else " The roadmap is complete! Run `roadmap capstone start` for the final assessment."))
             else:  # done
                 m, p = r["milestones"][n - 1], load_learner()
                 if m["status"] in ("done", "skipped"):
                     print(f"milestone {n} is already {m['status']}"); return 1
-                passed = [cname(c) for c in m["concepts"] if p["concepts"].get(cname(c), {}).get("pass", 0) >= 1]
-                need = 1
+                passed = [cname(c) for c in m["concepts"] if (p["concepts"].get(cname(c)) or {}).get("level", 0) >= 2]
+                need = max(1, (len(m["concepts"]) + 1) // 2)
                 if len(passed) < need and "--force" not in rest:
                     todo = [cname(c) for c in m["concepts"] if cname(c) not in passed]
-                    print(f"NOT YET: no concept of this milestone has a recorded pass. "
-                          f"Quiz or check the learner on: {', '.join(todo)}. (--force only if the learner insists.)")
+                    print(f"NOT YET: {len(passed)} of {need} needed concepts are at level 2 (can follow along) or higher. "
+                          f"Check the learner on: {', '.join(todo)}; a level is earned by 2 passes, one cold (`concept NAME pass --unprompted`). (--force only if the learner insists.)")
                     return 1
                 m["status"] = "done"; m["done_at"] = now(); m["forced"] = len(passed) < need
                 save_roadmap(r)
                 nxt = next((x for x in r["milestones"] if x["status"] == "todo"), None)
                 print(f"milestone {n} done ({n_done(r)}/{len(r['milestones'])})." +
-                      (f" Next: {nxt['id']}. {nxt['title']} - `roadmap start {nxt['id']}` when the learner is ready." if nxt else " The roadmap is complete!"))
+                      (f" Next: {nxt['id']}. {nxt['title']} - `roadmap start {nxt['id']}` when the learner is ready." if nxt else " The roadmap is complete! Run `roadmap capstone start` for the final assessment."))
+        elif sub == "capstone":
+            return _capstone(r, rest)
         elif sub == "lint":
             w = lint(r)
             print("\n".join(f"WARN {x}" for x in w) if w else "lint: no warnings")
@@ -265,6 +316,6 @@ def cmd_roadmap(a):
         elif sub == "parked":
             print("\n".join(f"- {p['idea']}" for p in r["parked"]) or "(nothing parked)")
         else:
-            print("usage: roadmap init|add|edit|remove|status|start|done|skip|park|parked|lint|render"); return 1
+            print("usage: roadmap init|add|edit|remove|status|start|done|skip|capstone|park|parked|lint|render"); return 1
     except ValueError as e:
         print(f"ERROR: {e}"); return 1

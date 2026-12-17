@@ -59,8 +59,10 @@ if s["mode"] in RULES:
 if q:
     parts.append(f"[Teaching Harness - QUIZ ACTIVE on '{q['topic']}', {q['format']}, {q['asked']} asked, difficulty {q['difficulty']}] "
                  "The learner's message is most likely their ANSWER to the last question (unless they say stop/end). "
-                 "Judge it, run `teach.py quiz answer pass|fail|partial` (first attempt only), give specific feedback WITHOUT dumping the full answer on a miss "
+                 "Judge it, run `teach.py quiz answer pass|fail|partial [--unprompted if it was a cold open-ended answer]` (first attempt only; vague or half-right = partial, no credit), give specific feedback WITHOUT dumping the full answer on a miss "
                  "(one retry with a smaller hint), then ask the next question one at a time. If they want to stop, run `teach.py quiz end` and summarise.")
+if s.get("retest") and s["mode"] != "off":
+    parts.append(f"[Teaching Harness - RETEST PENDING after an explanation on '{s['retest']['task']}'] Once they've used the idea, ask about it from a different angle and record with `teach.py concept NAME pass|fail --retest`.")
 if parts:
     log_event("reminder", mode=s["mode"], quiz=bool(q), roadmap=bool(rm), chars=sum(len(x) for x in parts))
     print(json.dumps({"hookSpecificOutput": {"hookEventName": "UserPromptSubmit", "additionalContext": " ".join(parts)}}))

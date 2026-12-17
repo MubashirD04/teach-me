@@ -56,12 +56,15 @@ Then run `teach.py roadmap lint`, fix any warning with `roadmap edit`, `teach.py
 ## 4. Working a milestone
 - Teach with the `teach` skill. `roadmap start N` resets the hint ladder.
 - **Stay on track:** if they ask for something outside the current milestone, say so in one friendly sentence and ask: park it (`teach.py roadmap park "idea"`) or switch milestone?
-- When they think they've met **done when**, have them demonstrate it, quiz the milestone's concepts (exact concept names), then `teach.py roadmap done N`. It needs at least one recorded concept pass; `--force` only if the learner insists.
+- When they think they've met **done when**, have them demonstrate it, quiz the milestone's concepts (exact concept names), then `teach.py roadmap done N`. It needs at least half of the milestone's concepts at level 2 or higher (levels are earned: 2 passes, one cold with `--unprompted`); `--force` only if the learner insists.
 - Celebrate in a line, show progress ("3 of 7"), offer the next milestone. They decide when to start it.
+
+### Final assessment
+When the last milestone is done or skipped, offer the capstone: `teach.py roadmap capstone start` prints the plan (one cold question per milestone plus one integrative problem). Run it like a quiz, then `roadmap capstone finish`. If it needs work, re-teach only the weak milestones.
 
 ### Test out (for learners who already know it)
 Offer ONCE per milestone, when they say they know it or clearly do: "Want to test out of this one? A short quiz plus showing me your work. Pass and we skip ahead; miss and we only cover the gaps." Never skip on their say-so alone.
-1. `teach.py quiz start "M<N> test-out" --testout`: difficulty 3 or higher, one question per milestone concept, no hints, never recall (see the `quiz` skill).
+1. `teach.py quiz start "M<N> test-out" --testout`: difficulty 3 or higher, TWO questions per milestone concept from different angles, no hints, never recall, record cold answers with `--unprompted` (see the `quiz` skill). Skip needs every concept at level 3.
 2. Have them demonstrate the milestone's **done when** with their own code or explanation.
 3. `teach.py roadmap skip N --demonstrated "<what they showed>"`. On NOT YET, ask the missing questions. If they missed concepts, teach only those gaps (passed concepts are already recorded), then close it with a normal `roadmap done`.
 4. After two test-outs in a row, you may offer one combined quiz to skip several milestones; each skipped milestone still needs its own evidence. `--force` only if the learner insists.

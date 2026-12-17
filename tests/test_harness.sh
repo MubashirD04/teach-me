@@ -77,7 +77,7 @@ T roadmap start 1 | grep -q "milestone 1 active" && ok "start 1" || bad "start 1
 T status | grep -q "M1: Prompt and echo" && ok "start sets task" || bad "start sets task"
 T roadmap done 1 | grep -q "NOT YET" && ok "done gated until checked" || bad "done gated until checked"
 T quiz pick | grep -q "CURRENT MILESTONE 1" && ok "quiz pick prioritises milestone" || bad "quiz pick prioritises milestone"
-T concept stdin pass >/dev/null; T roadmap done 1 | grep -q "milestone 1 done" && ok "done after 1 of 2 concepts passed" || bad "done after check"
+T retest clear >/dev/null; T concept stdin pass --d 2 >/dev/null; T concept stdin pass --d 2 --unprompted >/dev/null; T roadmap done 1 | grep -q "milestone 1 done" && ok "done after 1 of 2 concepts passed" || bad "done after check"
 T roadmap start 2 >/dev/null; T roadmap done 2 | grep -q "NOT YET" && ok "milestone 2 gated" || bad "milestone 2 gated"
 T roadmap done 2 --force | grep -q "complete" && ok "force override" || bad "force override"
 T roadmap park "add colours to the prompt" | grep -q parked && T roadmap parked | grep -q colours && ok "park idea" || bad "park idea"
@@ -128,7 +128,7 @@ T roadmap add --title "Beta topic" --outcome "something that is long enough to p
 T quiz start "M1 test-out" --testout | grep -q "TEST-OUT" && ok "quiz --testout starts" || bad "quiz --testout starts"
 T quiz answer fail alphaone | grep -q "difficulty 3" && ok "test-out difficulty floor is 3" || bad "test-out floor"
 T roadmap skip 1 --demonstrated "ran it" | grep -q "NOT YET" && ok "skip refused without evidence" || bad "skip refused without evidence"
-T quiz answer pass alphaone >/dev/null; T quiz answer pass alphatwo >/dev/null
+T quiz answer pass alphaone --unprompted >/dev/null; T quiz answer pass alphaone >/dev/null; T quiz answer pass alphatwo --unprompted >/dev/null; T quiz answer pass alphatwo >/dev/null
 T roadmap skip 1 | grep -q "demonstrated" && ok "skip needs --demonstrated" || bad "skip needs --demonstrated"
 T roadmap skip 1 --demonstrated "ran ./app, typed hello, saw the echo" | grep -q "tested out" && ok "skip succeeds with evidence + demo" || bad "skip succeeds"
 T roadmap status | grep -q "\[~\] 1. Alpha topic" && T roadmap status | grep -q "1 tested out" && ok "status shows tested-out" || bad "status shows tested-out"
@@ -138,6 +138,50 @@ T roadmap done 1 | grep -q "already skipped" && ok "cannot done a skipped one" |
 T roadmap skip 2 --force --demonstrated "insisted" | grep -q "tested out" && ok "force skip works" || bad "force skip"
 python3 -c "import json;m=json.load(open('$CLAUDE_PROJECT_DIR/.teach/roadmap.json'))['milestones'];assert m[1]['tested_out']['forced'] and not m[0]['tested_out']['forced']" && ok "forced flag recorded" || bad "forced flag recorded"
 T quiz end >/dev/null
+# ---- earned levels, retest, spaced review
+LP="$(mktemp -d)"; LH="$(mktemp -d)"
+L() { CLAUDE_PROJECT_DIR="$LP" TEACH_HOME="$LH" python3 "$ROOT/bin/teach.py" "$@"; }
+L mode learn >/dev/null
+L concept ptrs pass --d 1 | grep -q "needs" && ok "one pass does not earn a level" || bad "one pass does not earn a level"
+L concept ptrs pass --d 1 | grep -q "UNPROMPTED" && ok "two prompted passes still need a cold one" || bad "needs unprompted"
+L concept ptrs pass --d 1 --unprompted | grep -q "level 0 -> 1 EARNED" && ok "level earned with 2 passes incl. unprompted" || bad "level earned"
+L concept ptrs fail --d 2 | grep -q "reset" && ok "fail resets progress toward next level" || bad "fail resets progress"
+L concept ptrs pass --d 2 --unprompted >/dev/null; L concept ptrs pass --d 5 | grep -q "level 1 -> 2" && ok "pass at higher difficulty counts for lower level" || bad "difficulty counts"
+L concept edge pass --d 5 --unprompted >/dev/null; L concept edge pass --d 5 | grep -q "level 0 -> 4" && ok "level 5 not granted without --edge" || bad "level 5 needs edge"
+L concept edge pass --d 5 --edge >/dev/null; L concept edge pass --d 5 --edge --unprompted | grep -q "level 4 -> 5" && ok "level 5 with edge case" || bad "level 5 with edge"
+L quiz start "x" >/dev/null; L quiz answer partial ptrs | grep -q "no level credit" && ok "partial earns nothing" || bad "partial earns nothing"; L quiz end >/dev/null
+python3 - <<PY
+import json;d=json.load(open("$LH/learner.json"));d["concepts"]["old"]={"pass":3,"fail":0,"last_seen":None,"hints_needed":0};json.dump(d,open("$LH/learner.json","w"))
+PY
+L profile | python3 -c "import json,sys;d=json.load(sys.stdin)['concepts']['old'];assert d['level']==3 and d['run']==[]" && ok "legacy concept migrated (capped at 3)" || bad "legacy migration"
+# hints at rung 3+ require a retest
+L task "pointers" >/dev/null; L attempt >/dev/null; L attempt >/dev/null; L attempt >/dev/null
+L hint >/dev/null; L hint >/dev/null; L hint | grep -q "RETEST REQUIRED" && ok "rung 3 sets retest" || bad "rung 3 sets retest"
+L retest | grep -q PENDING && ok "retest status" || bad "retest status"
+L concept fresh pass --d 1 --unprompted | grep -q "NO LEVEL CREDIT" && ok "no credit while retest pending" || bad "no credit while pending"
+L concept fresh pass --d 1 --unprompted --retest >/dev/null; L retest | grep -q "no retest" && ok "retest pass clears pending" || bad "retest clears"
+# spaced review
+python3 - <<PY
+import json,time;d=json.load(open("$LH/learner.json"));d["concepts"]["ptrs"]["last_seen"]=time.strftime("%Y-%m-%dT%H:%M:%S",time.localtime(time.time()-20*86400));json.dump(d,open("$LH/learner.json","w"))
+PY
+CLAUDE_PROJECT_DIR="$LP" TEACH_HOME="$LH" python3 "$ROOT/hooks/session_start.py" | grep -q "REVIEW DUE: ptrs" && ok "session start surfaces due review" || bad "session start review"
+L concept ptrs fail --review | grep -q "level 2 -> 1" && ok "failed review lowers level" || bad "failed review lowers level"
+# ---- capstone, map, harder/easier
+CP="$(mktemp -d)"; CH="$(mktemp -d)"
+C() { CLAUDE_PROJECT_DIR="$CP" TEACH_HOME="$CH" python3 "$ROOT/bin/teach.py" "$@"; }
+C roadmap init "capstone demo" >/dev/null
+C roadmap add --title "Alpha topic" --outcome "something that is long enough to pass" --done-when "run it, type hello, see you typed: hello" --concepts "alphaone | first concept described well" --look-up "man 3 x" --first-step "predict what happens when you run it, then try it and tell me what you saw" >/dev/null
+C roadmap capstone start | grep -q "NOT YET" && ok "capstone refused while milestones open" || bad "capstone gated"
+C roadmap skip 1 --force --demonstrated "x" | grep -q "Run .roadmap capstone start" && ok "completion points to capstone" || bad "completion points to capstone"
+C roadmap capstone start | grep -q "integrative" && ok "capstone starts with plan" || bad "capstone start"
+C quiz answer pass alphaone --unprompted >/dev/null
+C roadmap capstone finish | grep -q "NOT YET.*integrative" && ok "capstone needs integrative question" || bad "capstone needs integrative"
+C quiz answer fail integrative >/dev/null; C roadmap capstone finish | grep -q "needs work" && ok "capstone failing marks weak area" || bad "capstone fail"
+C roadmap capstone start >/dev/null; C quiz answer pass alphaone --unprompted >/dev/null; C quiz answer pass integrative --unprompted >/dev/null
+C roadmap capstone finish | grep -q "CAPSTONE PASSED" && ok "capstone passes" || bad "capstone pass"
+grep -q "Final assessment" "$CP/.teach/ROADMAP.md" && ok "ROADMAP.md records capstone" || bad "ROADMAP.md capstone"
+C roadmap start 1 >/dev/null 2>&1; C map | grep -q "alphaone\|Your concepts\|Milestone" && ok "map prints" || bad "map prints"
+C quiz start "d" >/dev/null; C quiz harder | grep -q "difficulty now 3" && C quiz easier | grep -q "difficulty now 2" && ok "harder/easier adjust difficulty" || bad "harder/easier"; C quiz end >/dev/null
 # ---- opt-in: inactive projects are inert
 IP="$(mktemp -d)"; IH="$(mktemp -d)"
 IT() { CLAUDE_PROJECT_DIR="$IP" TEACH_HOME="$IH" python3 "$@"; }

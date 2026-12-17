@@ -8,7 +8,7 @@ description: Quiz the learner. Use when they say "quiz me", "test me", "check my
 Quizzing works because the learner has to *pull the answer out of their own head*. Anything that lets them skim the answer first defeats it.
 
 ## Test-out mode
-If the roadmap skill asked for a test-out (`quiz start ... --testout`): difficulty never drops below 3, ask exactly one question per milestone concept, give no hints, no recall questions, and record each concept by its exact milestone name. The result decides whether the milestone is skipped.
+If the roadmap skill asked for a test-out (`quiz start ... --testout`): difficulty never drops below 3, ask TWO questions per milestone concept from different angles (a level is earned by 2 passes, so one question can't prove it), give no hints, no recall questions, make them cold and open-ended and record each with `--unprompted` under its exact milestone name. Every milestone concept must reach level 3 for the skip to be allowed.
 
 ## 1. Choose the topic
 - A roadmap milestone is active -> `quiz pick` lists its concepts first; quiz those, and record answers under the exact concept names from the milestone.
@@ -33,7 +33,9 @@ Default length is 5 questions; they can say "stop" any time. Say how it works in
 
 ## 4. Mark their answer
 - Judge the substance, not the phrasing. Right idea with sloppy wording = pass. Right answer for a wrong reason = partial.
-- Run `teach.py quiz answer pass|fail|partial ["specific concept"]` - **first attempt only**. A retry never upgrades the record.
+- Run `teach.py quiz answer pass|fail|partial ["specific concept"] [--unprompted]` - **first attempt only**. A retry never upgrades the record.
+- **Levels are earned, not given.** A concept moves up a level only after 2 passes at that difficulty or higher, at least one `--unprompted`. Add `--unprompted` only for a cold answer: open-ended, no hints given, not just taught or shown. Multiple-choice answers are never unprompted. A vague or half-right answer is `partial`: it earns nothing, and you never credit insight the learner didn't actually say. Add `--edge` when the question was an edge or adversarial case; level 5 needs one, plus the learner explaining it well enough to teach it.
+- Occasionally (about 1 in 4 passes) challenge a correct answer with a devil's-advocate follow-up ("would that still hold if ...?") to check they can defend it.
 - **Pass:** confirm *why* it's right in one sentence (reinforces it), add one small extension thought if useful, next question.
 - **Fail/partial:** name what was right, ask a narrowing question or give a smaller hint, let them retry once. If they still miss, explain it
   briefly, then ask a *fresh variant* later in the quiz instead of moving on forever. Mistakes are information; keep the tone steady.

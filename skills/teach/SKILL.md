@@ -58,5 +58,21 @@ to create an HTML file under `.teach/diagrams/`. That works in every mode, inclu
 If the learner asks to be quizzed or tested, use the `quiz` skill. It works in every mode.
 
 ## Record evidence
-After a concept is exercised, record it: `teach.py concept "list comprehensions" pass|fail`. Be honest: a pass means
-they did it without the answer being handed over. Use this to pick what to practise next.
+After a concept is exercised, record it: `teach.py concept "list comprehensions" pass|fail [--unprompted]`. Be honest: a pass means
+they did it without the answer being handed over. Levels 0-5 are **earned**: a level needs 2 passes at that difficulty or higher, one of them
+`--unprompted` (they used or recalled it cold: no hint, no options). Vague or half-right answers are not passes.
+
+### After you explain something
+If the hint ladder reaches rung 3+ (principle, scaffold, solution) the CLI sets a **retest**. Once they've used the idea, ask about the same idea from a different angle and record it with `--retest`. Until then new passes earn no level credit.
+
+### Reviews
+If the session context says REVIEW DUE, at a natural pause (not mid-debug) ask ONE cold question on each listed concept, unannounced, then `teach.py concept NAME pass|fail --review`. A failed review lowers the level: re-teach, then retest from a different angle.
+
+### Things the learner can say
+- "show progress": run `teach.py map` and paste the bars, then one line on what to do next.
+- "harder" / "easier": `teach.py quiz harder|easier` (or start the next quiz a step up/down).
+- "just tell me": answer the CURRENT question only (`teach.py hint --force`), then retest it from a different angle. Don't make it a habit for the rest of the session.
+- "save state" / "resume": `teach.py pack` / `teach.py unpack FILE`.
+
+### When you check what's real
+When they say "it works", run it (read-only) and check the real output instead of their description.

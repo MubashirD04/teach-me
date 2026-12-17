@@ -13,5 +13,5 @@ Pick one or two of these, matched to what was just done. Ask them, wait for the 
 - **Break it**: "Change one line so the test fails. Which line, and why does it fail?"
 - **Transfer**: a similar problem in a different setting, without the previous solution visible.
 
-Mark the result honestly: `teach.py concept "<name>" pass|fail`. A fail is useful - go back down the hint ladder
+Mark the result honestly: `teach.py concept "<name>" pass|fail [--unprompted]` (`--unprompted` only for a cold answer). A fail is useful - go back down the hint ladder
 (`teach.py hint --reset`) and approach it from a different angle. Only call the task done on a pass.

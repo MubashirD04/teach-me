@@ -42,3 +42,12 @@ The plugin is inert in any project until you run `/teaching-harness:start` (or `
 
 ## Moving a subject to another device
 `/teaching-harness:pack` (or `teach.py pack [file]`) saves the current subject (roadmap, progress, quiz history, diagrams, your concept evidence for that subject, goals) to one file, `teach-<subject>.pack.json` in the project root. Copy it over (git, cloud drive, USB) and run `/teaching-harness:unpack <file>` in the project on the other device. It activates the harness there and merges concepts (the more recently seen side wins; local-only concepts are kept). If that project already has a roadmap it refuses unless you pass `--force`, which backs the old one up to `.teach/backup/`. Packs contain your learning data, so don't publish them. Add `*.pack.json` to `.gitignore` if the project is public.
+
+## Earned mastery (levels 0-5)
+Concepts have a level, not just pass/fail counts: 0 unseen, 1 heard of it, 2 can follow along, 3 can do with help, 4 can do independently, 5 can teach it and handle edge cases. A level is **earned**: 2 passes at that difficulty or higher since the last miss, at least one `--unprompted` (cold: no hint, no options); level 5 also needs an `--edge` pass. Partial or vague answers earn nothing. `roadmap done` needs half of a milestone's concepts at level 2+, test-out needs all at level 3+. Old pass/fail data is migrated automatically (capped at level 3).
+- **Retest:** a hint at rung 3+ sets a pending retest. Passes earn no level credit until the idea is re-asked from a different angle and recorded with `--retest` (`teach.py retest [clear]`).
+- **Spaced review:** concepts past their interval (1/3/7/14/30 days for levels 1-5) are listed as REVIEW DUE at session start. A cold check recorded with `--review`; a failed review drops the level by one.
+
+## Final assessment and learner commands
+- `roadmap capstone start|finish`: when every milestone is done or skipped, a cold final assessment of one question per milestone plus one integrative problem. Weak milestones are listed and recorded in ROADMAP.md.
+- `teach.py map`: ASCII skill map ("show progress"). `quiz harder|easier`: change difficulty on request. The `teach` skill maps "just tell me" to a one-question override followed by a retest.
